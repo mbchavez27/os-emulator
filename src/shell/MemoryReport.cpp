@@ -34,7 +34,8 @@ bool isActive(const ProcessView &process)
 
 bool isInactive(const ProcessView &process)
 {
-    return !process.core && process.state != ProcessState::FINISHED;
+    return !process.core && process.state != ProcessState::FINISHED &&
+           process.state != ProcessState::TERMINATED;
 }
 
 } // namespace
@@ -59,7 +60,7 @@ std::string buildProcessSmiSummary(const SystemSnapshot &snapshot)
         << kRule;
     for (const ProcessView &process : snapshot.processes)
     {
-        if (process.state != ProcessState::FINISHED)
+        if (process.state != ProcessState::FINISHED && process.state != ProcessState::TERMINATED)
         {
             out << process.name << " " << process.residentBytes << "B\n";
         }

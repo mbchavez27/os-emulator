@@ -19,7 +19,7 @@ succeeds, every command except `initialize` and `exit` is rejected.
 | `screen -ls` / `screen-ls` | Prints CPU utilization, core counts, and running/finished process rows. |
 | `screen -s <name> <size>` | Creates process `<name>` with `<size>` bytes of memory and attaches the console to its process screen. The size must be a power of 2 in [64, 65536], or it prints `invalid memory allocation`; a missing or non-numeric size prints usage. |
 | `screen -c <name> <size> "<instructions>"` | Creates process `<name>` with the given memory size and user-defined program. Accepts 1–50 instructions using `DECLARE`, `ADD`, `SUBTRACT`, `PRINT`, `SLEEP`, `FOR`, `READ`, and `WRITE`. Invalid syntax or instruction counts print `invalid command`; invalid memory sizes print `invalid memory allocation`. |
-| `screen -r <name>` | Reattaches to an existing unfinished process; `Process <name> not found.` for missing or finished names. |
+| `screen -r <name>` | Reattaches to an existing unfinished process; `Process <name> not found.` for missing or finished names. A process shut down by a memory access violation prints `Process <name> shut down due to memory access violation error that occurred at <HH:MM:SS>. <hex address> invalid.` instead. |
 | `screen` (bare or unknown flag) | Prints usage for `screen -s`, `screen -c`, `screen -r`, and `screen -ls`. |
 | `report-util` | Writes the same report as `screen -ls` to `csopesy-log.txt`, replacing the previous report. |
 | `process-smi` | Main-menu summary in the style of `nvidia-smi`: CPU utilization, memory used / total and utilization, and every unfinished process with the physical memory its resident pages occupy. |
@@ -257,6 +257,7 @@ checks/
     ConfigCheck.cpp             # shipped config.txt loads; memory key ranges, powers of 2, relations
   kernel/
     MemoryManagerCheck.cpp      # faults, FIFO eviction, backing-store round trip, read16/write16
+    MemoryViolationCheck.cpp    # out-of-range READ / WRITE terminates the process, frees frames and core
     ReadWriteCheck.cpp          # READ / WRITE round trips, unwritten reads, eviction, generated addresses
     SchedulerGenerationCheck.cpp  # generation cadence, naming, bounds, restart, 40-second demo
     SchedulerQuantumCheck.cpp     # RR quantum preemption, sleep/wake budgets, delay spacing

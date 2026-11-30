@@ -200,6 +200,12 @@ int main()
         // "Running" means on a core, as in the mockup; a queued process is not listed.
         check(buildProcessReport({4, queued}).find("p01") == std::string::npos,
               "A queued process was listed as running");
+        // A terminated process is neither running nor finished, so the report omits it.
+        auto terminated = queued;
+        terminated.front().state = ProcessState::TERMINATED;
+        terminated.front().core = std::nullopt;
+        check(buildProcessReport({4, terminated}) == buildProcessReport({4, {}}),
+              "A terminated process was listed in the report");
         auto timestamped = queued;
         std::tm timestamp{};
         timestamp.tm_year = 126;

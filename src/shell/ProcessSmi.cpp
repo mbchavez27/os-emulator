@@ -38,6 +38,24 @@ std::string formatLogLine(const LogStamp &stamp, const std::string &message)
     return out.str();
 }
 
+std::string formatViolationMessage(const std::string &name, const MemoryViolation &violation)
+{
+    const std::time_t timestamp = std::chrono::system_clock::to_time_t(violation.at);
+    std::tm localTime{};
+#ifdef _WIN32
+    localtime_s(&localTime, &timestamp);
+#else
+    localtime_r(&timestamp, &localTime);
+#endif
+
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << "Process " << name << " shut down due to memory access violation error that occurred at "
+        << std::put_time(&localTime, "%H:%M:%S") << ". " << formatAddress(violation.address)
+        << " invalid.";
+    return out.str();
+}
+
 std::string buildProcessSmi(const ProcessView &process)
 {
     std::ostringstream out;
@@ -57,6 +75,10 @@ std::string buildProcessSmi(const ProcessView &process)
     if (process.state == ProcessState::FINISHED)
     {
         out << "Finished!\n";
+    }
+    else if (process.state == ProcessState::TERMINATED && process.violation)
+    {
+        out << formatViolationMessage(process.name, *process.violation) << "\n";
     }
     else
     {
