@@ -94,6 +94,24 @@ int main()
                   finished.find("Lines of code") == std::string::npos,
               "Finished must not print the progress block");
 
+        // Terminated by a memory access violation: the message replaces the progress block,
+        // as "Finished!" does, and the logs written before the fault are kept.
+        view.state = ProcessState::TERMINATED;
+        view.violation = MemoryViolation{localTime(2026, 1, 2, 15, 4, 5), 0x1F40};
+        const std::string terminated = buildProcessSmi(view);
+        check(terminated ==
+                  "Process name: screen_01\n"
+                  "ID: 1\n"
+                  "Logs:\n"
+                  "(05/06/2024 09:15:12AM) Core:0 \"Hello world from screen_01!\"\n"
+                  "\n"
+                  "Process screen_01 shut down due to memory access violation error that occurred at "
+                  "15:04:05. 0x1F40 invalid.\n",
+              "Terminated layout is wrong");
+        check(terminated.find("Current instruction line") == std::string::npos &&
+                  terminated.find("Lines of code") == std::string::npos,
+              "A terminated process must not print the progress block");
+
         // The `screen -r` message for a process shut down by a memory access violation.
         check(formatViolationMessage("p01", MemoryViolation{localTime(2026, 1, 2, 15, 4, 5), 0x1F40}) ==
                   "Process p01 shut down due to memory access violation error that occurred at "

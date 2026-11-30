@@ -39,8 +39,9 @@ std::string formatViolationMessage(const std::string &name, const MemoryViolatio
 /**
  * @brief Renders the process-smi output for one process.
  *
- * Prints the name, ID, and logs, then either the progress block or
- * `Finished!`. Reads only the copied view, so it is safe to call with no
+ * Prints the name, ID, and logs, then the progress block, `Finished!`, or,
+ * for a process shut down by a memory access violation, the same message
+ * `screen -r` prints. Reads only the copied view, so it is safe to call with no
  * scheduler lock held.
  *
  * @param process copied state of the attached process

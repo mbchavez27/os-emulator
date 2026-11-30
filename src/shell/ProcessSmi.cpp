@@ -76,6 +76,10 @@ std::string buildProcessSmi(const ProcessView &process)
     {
         out << "Finished!\n";
     }
+    else if (process.state == ProcessState::TERMINATED && process.violation)
+    {
+        out << formatViolationMessage(process.name, *process.violation) << "\n";
+    }
     else
     {
         out << "Current instruction line: " << process.currentLine << "\n"
