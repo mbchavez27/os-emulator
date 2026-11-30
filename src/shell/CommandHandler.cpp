@@ -493,7 +493,13 @@ void CommandHandler::reattach(std::istringstream &arguments)
     }
     if (!emulator.scheduler().findActiveProcessByName(processName))
     {
-        respond(console_colors::FAILURE, "Process " + processName + " not found.");
+        // A process shut down by a memory access violation says why; a missing or
+        // normally finished one is simply not found.
+        const auto terminated = emulator.scheduler().findTerminatedProcessByName(processName);
+        respond(console_colors::FAILURE,
+                terminated && terminated->violation
+                    ? formatViolationMessage(processName, *terminated->violation)
+                    : "Process " + processName + " not found.");
         return;
     }
     runProcessScreen(processName);
