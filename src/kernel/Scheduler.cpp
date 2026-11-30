@@ -254,6 +254,49 @@ std::optional<std::uint32_t> Scheduler::createProcess(const std::string &name,
     return id;
 }
 
+std::optional<std::uint32_t> Scheduler::createProcess(
+    const std::string &name,
+    std::uint64_t memoryBytes,
+    Program program)
+{
+    if (!isValidMemorySize(memoryBytes))
+    {
+        throw std::invalid_argument(
+            "Process memory must be a power of 2 in [64, 65536] bytes");
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+
+    if (hasProcessNamedLocked(name))
+    {
+        return std::nullopt;
+    }
+
+    if (nextGeneratedNumber_ >
+        std::numeric_limits<std::uint32_t>::max())
+    {
+        throw std::overflow_error(
+            "Process ids are exhausted");
+    }
+
+    const auto id =
+        static_cast<std::uint32_t>(
+            nextGeneratedNumber_);
+
+    ensureMemoryConfiguredLocked();
+
+    enqueueProcessLocked(
+        std::make_unique<Process>(
+            id,
+            name,
+            std::move(program)),
+        memoryBytes);
+
+    cv_.notify_all();
+
+    return id;
+}
+
 bool Scheduler::hasProcessNamedLocked(const std::string &name) const
 {
     return processNames_.count(name) != 0;

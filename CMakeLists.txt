@@ -19,6 +19,7 @@ add_library(emulator_core STATIC
   src/shell/ProcessSmi.cpp
   src/kernel/Scheduler.cpp
   src/kernel/TickTimer.cpp
+  src/kernel/InstructionParser.cpp
 )
 target_include_directories(emulator_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(emulator_core PUBLIC Threads::Threads)
@@ -99,8 +100,13 @@ endif()
 # Compiler-specific warning flags
 set(warning_targets emulator_core os-emulator)
 if(BUILD_TESTING)
-  list(APPEND warning_targets scheduler-report-check process-smi-check process-screen-check scheduler-quantum-check scheduler-generation-check memory-manager-check symbol-table-check read-write-check memory-report-check config-check)
-endif()
+  list(APPEND warning_targets scheduler-report-check process-smi-check process-screen-check scheduler-quantum-check scheduler-generation-check memory-manager-check symbol-table-check read-write-check memory-report-check config-check instruction-parser-check)
+    add_executable(instruction-parser-check
+    checks/kernel/InstructionParserCheck.cpp
+  )
+  target_link_libraries(instruction-parser-check PRIVATE emulator_core)
+  add_test(NAME instruction-parser COMMAND instruction-parser-check)
+  endif()
 foreach(target ${warning_targets})
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4)

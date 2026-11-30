@@ -153,6 +153,18 @@ public:
     std::optional<std::uint32_t> createProcess(const std::string &name,
                                                std::uint64_t memoryBytes,
                                                const Config &config);
+    
+    /**
+     * @brief Creates a process using a user-provided program.
+     *
+     * @param name the unique process name
+     * @param memoryBytes process memory in bytes
+     * @param program the parsed user-defined instructions
+     * @return the process ID, or std::nullopt if the name already exists
+     */
+    std::optional<std::uint32_t> createProcess(const std::string &name, 
+                                                std::uint64_t memoryBytes, 
+                                                Program program);
 
     /** @return a copy of every process, in submission order */
     std::vector<ProcessView> snapshot() const;

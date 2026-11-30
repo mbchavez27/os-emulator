@@ -18,8 +18,9 @@ succeeds, every command except `initialize` and `exit` is rejected.
 | `scheduler-stop` | Stops generation synchronously; queued and running processes continue to completion. |
 | `screen -ls` / `screen-ls` | Prints CPU utilization, core counts, and running/finished process rows. |
 | `screen -s <name> <size>` | Creates process `<name>` with `<size>` bytes of memory and attaches the console to its process screen. The size must be a power of 2 in [64, 65536], or it prints `invalid memory allocation`; a missing or non-numeric size prints usage. |
+| `screen -c <name> <size> "<instructions>"` | Creates process `<name>` with the given memory size and user-defined program. Accepts 1–50 instructions using `DECLARE`, `ADD`, `SUBTRACT`, `PRINT`, `SLEEP`, `FOR`, `READ`, and `WRITE`. Invalid syntax or instruction counts print `invalid command`; invalid memory sizes print `invalid memory allocation`. |
 | `screen -r <name>` | Reattaches to an existing unfinished process; `Process <name> not found.` for missing or finished names. |
-| `screen` (bare or unknown flag) | Prints usage for `screen -s`, `screen -r`, and `screen -ls`. |
+| `screen` (bare or unknown flag) | Prints usage for `screen -s`, `screen -c`, `screen -r`, and `screen -ls`. |
 | `report-util` | Writes the same report as `screen -ls` to `csopesy-log.txt`, replacing the previous report. |
 | `process-smi` | Main-menu summary in the style of `nvidia-smi`: CPU utilization, memory used / total and utilization, and every unfinished process with the physical memory its resident pages occupy. |
 | `vmstat` | Memory (total / used / free bytes and frames), active (on a core) and inactive (ready or sleeping) process counts, idle / active / total CPU ticks, and pages paged in / out. |
@@ -38,6 +39,34 @@ Commands inside a process screen:
 | `process-smi` | Prints the process name, ID, logs, and progress (`Current instruction line` / `Lines of code`), or `Finished!` when the process is done. |
 | `exit` | Detaches and returns to the main menu (it does **not** shut the emulator down). |
 | anything else | `Unknown command '<input>'. Available commands: process-smi, exit` |
+
+## User-defined process instructions
+
+`screen -c` creates a process using instructions supplied by the user instead of a randomly generated program:
+
+```text
+screen -c sample 256 "DECLARE(x, 10); ADD(result, x, 5); PRINT(\"Result: \" + result)"
+```
+
+After the process executes, its `process-smi` log contains:
+
+```text
+Result: 15
+```
+
+The instruction string must contain between 1 and 50 instructions separated by semicolons. Supported instructions are:
+
+- `DECLARE(variable, value)`
+- `ADD(target, left, right)`
+- `SUBTRACT(target, left, right)`
+- `PRINT("message")`
+- `PRINT("message" + variable)`
+- `SLEEP(ticks)`
+- `READ(variable, 0xADDRESS)`
+- `WRITE(0xADDRESS, value)`
+- `FOR([instructions], repeats)`
+
+`FOR` bodies may be nested up to three levels. Quotation marks inside the outer command string must be escaped using `\"`.
 
 ## Memory manager
 
@@ -218,7 +247,7 @@ and `Testing/` are generated and gitignored):
 ```text
 .clangd                         # points clangd at build/compile_commands.json
 .gitignore                      # ignores build/, logs, binaries, IDE files
-CMakeLists.txt                  # emulator_core lib, os-emulator CLI, 10 ctest checks, warnings
+CMakeLists.txt                  # emulator_core lib, os-emulator CLI, 11 ctest checks, warnings
 LICENSE                         # MIT
 README.md                       # this file
 config.txt                      # sample configuration (read from the working directory)
@@ -232,9 +261,10 @@ checks/
     SchedulerGenerationCheck.cpp  # generation cadence, naming, bounds, restart, 40-second demo
     SchedulerQuantumCheck.cpp     # RR quantum preemption, sleep/wake budgets, delay spacing
     SymbolTableCheck.cpp        # symbol table layout, 32-variable cap, clamping, survives eviction
+    InstructionParserCheck.cpp # custom instruction syntax, limits, nesting, and escaped quotes
   shell/
     MemoryReportCheck.cpp       # process-smi summary / vmstat layout + live paging run
-    ProcessScreenCheck.cpp      # end-to-end REPL check: screen -s / process-smi / detach
+    ProcessScreenCheck.cpp      # end-to-end REPL check: screen -s, screen -c, process-smi, detach
     ProcessSmiCheck.cpp         # process-smi formatting incl. Finished! output
     SchedulerReportCheck.cpp    # report-util + screen -ls formatting across load levels
 include/
@@ -245,6 +275,7 @@ include/
     ProcessMemory.h             # read16/write16 interface a Process executes against
     Scheduler.h                 # ProcessView, SystemSnapshot + FCFS/RR scheduler (clock, dispatch, workers)
     TickTimer.h                 # paces the CPU clock (high-resolution timer on Windows)
+    InstructionParser.h         # user-defined instruction parser declaration
   config/
     Config.h                    # SchedulerType + validated configuration struct
   system/
@@ -265,6 +296,7 @@ src/
     Process.cpp                 # flattening, per-instruction execution, FOR frames, symbol table
     Scheduler.cpp               # tick clock, dispatch, workers, generation, sleepers, paging, cpu ticks
     TickTimer.cpp               # Windows waitable timer / sleep_for; keeps <windows.h> out of other files
+    InstructionParser.cpp      # parser for screen -c programs
   config/
     Config.cpp                  # config.txt parsing and validation
   shell/
