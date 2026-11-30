@@ -95,9 +95,19 @@ bool Process::isFinished() const noexcept
     return state_ == ProcessState::FINISHED;
 }
 
+bool Process::isTerminated() const noexcept
+{
+    return state_ == ProcessState::TERMINATED;
+}
+
 bool Process::isSleeping() const noexcept
 {
     return state_ == ProcessState::WAITING;
+}
+
+const std::optional<MemoryViolation> &Process::violation() const noexcept
+{
+    return violation_;
 }
 
 const std::vector<std::string> &Process::logs() const noexcept
@@ -177,6 +187,10 @@ StepOutcome Process::step(ProcessMemory &memory, std::optional<std::size_t> core
     {
         return StepOutcome::FINISHED;
     }
+    if (state_ == ProcessState::TERMINATED)
+    {
+        return StepOutcome::TERMINATED;
+    }
     if (state_ == ProcessState::WAITING)
     {
         return StepOutcome::SLEEPING;
@@ -193,6 +207,10 @@ StepOutcome Process::step(ProcessMemory &memory, std::optional<std::size_t> core
     const std::size_t executedLine = pc_ + 1;
 
     std::visit([&](const auto &payload) { execute(payload, memory, core); }, instruction.payload);
+    if (state_ == ProcessState::TERMINATED)
+    {
+        return StepOutcome::TERMINATED;
+    }
     currentLine_ = executedLine;
 
     advance();
@@ -250,12 +268,30 @@ void Process::execute(const SleepInstruction &sleep, ProcessMemory &, std::optio
 
 void Process::execute(const ReadInstruction &read, ProcessMemory &memory, std::optional<std::size_t>)
 {
-    storeVariable(memory, read.variable, memory.read16(read.address));
+    std::uint16_t value = 0;
+    try
+    {
+        value = memory.read16(read.address);
+    }
+    catch (const std::out_of_range &)
+    {
+        terminate(read.address);
+        return;
+    }
+    storeVariable(memory, read.variable, value);
 }
 
 void Process::execute(const WriteInstruction &write, ProcessMemory &memory, std::optional<std::size_t>)
 {
-    memory.write16(write.address, resolve(memory, write.value));
+    const std::uint16_t value = resolve(memory, write.value);
+    try
+    {
+        memory.write16(write.address, value);
+    }
+    catch (const std::out_of_range &)
+    {
+        terminate(write.address);
+    }
 }
 
 void Process::execute(const ForInstruction &loop, ProcessMemory &, std::optional<std::size_t>)
@@ -301,6 +337,16 @@ void Process::finish()
     symbols_.clear();
     variables_.clear();
     state_ = ProcessState::FINISHED;
+}
+
+void Process::terminate(std::uint64_t address)
+{
+    violation_ = MemoryViolation{std::chrono::system_clock::now(), address};
+    symbols_.clear();
+    variables_.clear();
+    sleepTicksRemaining_ = 0;
+    frames_.clear();
+    state_ = ProcessState::TERMINATED;
 }
 
 std::optional<std::uint64_t> Process::declare(ProcessMemory &memory, const std::string &name)

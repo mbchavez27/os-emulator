@@ -94,6 +94,16 @@ int main()
                   finished.find("Lines of code") == std::string::npos,
               "Finished must not print the progress block");
 
+        // The `screen -r` message for a process shut down by a memory access violation.
+        check(formatViolationMessage("p01", MemoryViolation{localTime(2026, 1, 2, 15, 4, 5), 0x1F40}) ==
+                  "Process p01 shut down due to memory access violation error that occurred at "
+                  "15:04:05. 0x1F40 invalid.",
+              "Violation message is wrong");
+        check(formatViolationMessage("x", MemoryViolation{localTime(2026, 1, 2, 0, 0, 9), 0x0}) ==
+                  "Process x shut down due to memory access violation error that occurred at "
+                  "00:00:09. 0x0 invalid.",
+              "Violation message must use 24-hour, zero-padded time and uppercase hex");
+
         // No logs yet, and a mismatched hand-built view must not read out of bounds.
         ProcessView fresh;
         fresh.id = 7;
