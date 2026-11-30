@@ -27,10 +27,21 @@ std::string formatLogTimestamp(std::chrono::system_clock::time_point time);
 std::string formatLogLine(const LogStamp &stamp, const std::string &message);
 
 /**
+ * @brief Formats the `screen -r` message for a process shut down by a memory access violation.
+ *
+ * @param name the process name
+ * @param violation when the access happened and the address that was out of range
+ * @return `Process <name> shut down due to memory access violation error that
+ *         occurred at <HH:MM:SS>. <hex address> invalid.`, with local 24-hour time
+ */
+std::string formatViolationMessage(const std::string &name, const MemoryViolation &violation);
+
+/**
  * @brief Renders the process-smi output for one process.
  *
- * Prints the name, ID, and logs, then either the progress block or
- * `Finished!`. Reads only the copied view, so it is safe to call with no
+ * Prints the name, ID, and logs, then the progress block, `Finished!`, or,
+ * for a process shut down by a memory access violation, the same message
+ * `screen -r` prints. Reads only the copied view, so it is safe to call with no
  * scheduler lock held.
  *
  * @param process copied state of the attached process

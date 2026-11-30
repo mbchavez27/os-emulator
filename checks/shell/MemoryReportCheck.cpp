@@ -82,6 +82,14 @@ int main()
                   "           12 num paged out\n",
               "vmstat layout is wrong");
 
+        // A terminated process is gone: not listed, and neither active nor inactive.
+        SystemSnapshot terminated = snapshot;
+        terminated.processes.push_back(process("p05", ProcessState::TERMINATED, std::nullopt, 0));
+        check(buildProcessSmiSummary(terminated) == buildProcessSmiSummary(snapshot),
+              "process-smi must not list a terminated process");
+        check(buildVmstat(terminated) == buildVmstat(snapshot),
+              "vmstat must not count a terminated process");
+
         // Percentages round to whole numbers, as in the mockup's 1245MiB / 4799MiB = 26%.
         SystemSnapshot rounded;
         rounded.totalCores = 3;

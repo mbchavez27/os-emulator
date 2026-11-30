@@ -35,6 +35,7 @@ struct ProcessView
     std::optional<std::size_t> core; /**< Empty for ready, sleeping, or finished processes. */
     std::uint64_t memoryBytes = 0;   /**< Allocated virtual memory; 0 once finished. */
     std::uint64_t residentBytes = 0; /**< Physical memory its resident pages occupy. */
+    std::optional<MemoryViolation> violation; /**< Set once a memory access violation terminated it. */
 };
 
 /** @brief Everything process-smi and vmstat print, copied under one lock. */
@@ -188,9 +189,19 @@ public:
      * @brief Finds a process that can still be attached to.
      *
      * @param name the process name
-     * @return its copied state, or std::nullopt if it does not exist or has finished
+     * @return its copied state, or std::nullopt if it does not exist, has finished,
+     *         or was terminated by a memory access violation
      */
     std::optional<ProcessView> findActiveProcessByName(const std::string &name) const;
+
+    /**
+     * @brief Finds a process that a memory access violation shut down.
+     *
+     * @param name the process name
+     * @return its copied state, with violation set, or std::nullopt if no such
+     *         process was terminated
+     */
+    std::optional<ProcessView> findTerminatedProcessByName(const std::string &name) const;
 
 private:
     /** @brief What one core is running. */
@@ -225,6 +236,7 @@ private:
     /** @brief Configures memory with the keys in force if nothing has yet. */
     void ensureMemoryConfiguredLocked();
     void touchNextPageLocked(std::size_t index);
+    /** @brief Frees the process's memory once it has finished or been terminated. */
     void releaseIfFinishedLocked(std::size_t index);
 
     /**

@@ -81,6 +81,10 @@ private:
     /**
      * @brief `screen -r <name>`: attaches to an existing unfinished process.
      *
+     * A process shut down by a memory access violation is not attached; the
+     * message says when and at which address it faulted. A missing or finished
+     * process prints `Process <name> not found.`
+     *
      * @param arguments the words after `-r`; exactly one name is expected
      */
     void reattach(std::istringstream &arguments);

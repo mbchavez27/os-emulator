@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -211,6 +212,71 @@ int main()
         }
         check(rejected, "createProcess accepted a non-power-of-2 memory size");
         check(named(emulator, "bad-size").empty(), "A rejected memory size still created the process");
+
+        // A memory access violation shuts a process down; screen -r reports why. Other
+        // processes keep running, and missing or finished ones still print "not found".
+        emulator.scheduler().submitProcess(std::make_unique<Process>(
+            900, "violator",
+            Program{{Instruction{PrintInstruction{"alive", std::nullopt}},
+                     Instruction{WriteInstruction{0xFFFE0, Operand::literal(1)}},
+                     Instruction{PrintInstruction{"unreachable", std::nullopt}}}}));
+        emulator.scheduler().submitProcess(std::make_unique<Process>(
+            901, "survivor", Program{{Instruction{SleepInstruction{200}}, Instruction{SleepInstruction{200}}}}));
+        const auto violationDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (std::chrono::steady_clock::now() < violationDeadline &&
+               (named(emulator, "violator").empty() ||
+                named(emulator, "violator").front().state != ProcessState::TERMINATED))
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        const auto violator = named(emulator, "violator");
+        check(violator.size() == 1 && violator.front().state == ProcessState::TERMINATED,
+              "A WRITE outside the process's memory did not terminate it");
+        check(violator.front().violation && violator.front().violation->address == 0xFFFE0,
+              "The violation did not record the address");
+        const auto when = std::chrono::system_clock::to_time_t(violator.front().violation->at);
+        std::tm local{};
+#ifdef _WIN32
+        localtime_s(&local, &when);
+#else
+        localtime_r(&when, &local);
+#endif
+        char clock[16];
+        std::strftime(clock, sizeof clock, "%H:%M:%S", &local);
+
+        const std::string violationOutput =
+            drive(emulator, "screen -r violator\nscreen -r ghost\nscreen -r survivor\nexit\nscreen -ls\n");
+        check(violationOutput.find(std::string("Process violator shut down due to memory access violation "
+                                               "error that occurred at ") +
+                                   clock + ". 0xFFFE0 invalid.\n") != std::string::npos,
+              "screen -r did not report the memory access violation");
+        check(violationOutput.find("Process violator not found.") == std::string::npos,
+              "A terminated process was reported as not found");
+        check(violationOutput.find("Process screen: violator") == std::string::npos,
+              "screen -r attached to a terminated process");
+        check(violationOutput.find("Process ghost not found.") != std::string::npos,
+              "A missing process must still print not found");
+        check(violationOutput.find("Process screen: survivor") != std::string::npos,
+              "Other processes must still be attachable after a violation");
+        check(named(emulator, "violator").front().state == ProcessState::TERMINATED &&
+                  named(emulator, "survivor").front().state != ProcessState::TERMINATED,
+              "A violation affected another process");
+        // The only mention is the violation message; the trailing screen -ls must not list it.
+        check(count(violationOutput, "violator") == 1, "screen -ls listed the terminated process");
+
+        // A normally finished process is still "not found", not a violation.
+        const auto finishDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        emulator.scheduler().submitProcess(std::make_unique<Process>(
+            902, "done", Program{{Instruction{PrintInstruction{"x", std::nullopt}}}}));
+        while (std::chrono::steady_clock::now() < finishDeadline &&
+               (named(emulator, "done").empty() || named(emulator, "done").front().state != ProcessState::FINISHED))
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        const std::string finishedOutput = drive(emulator, "screen -r done\n");
+        check(finishedOutput.find("Process done not found.") != std::string::npos &&
+                  finishedOutput.find("memory access violation") == std::string::npos,
+              "A finished process must still print not found");
 
         emulator.exitApp();
         std::cout << "Process screen checks passed.\n";

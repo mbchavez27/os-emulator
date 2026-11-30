@@ -332,6 +332,7 @@ std::vector<ProcessView> Scheduler::snapshotLocked() const
         view.startedAt = process->startedAt();
         view.memoryBytes = memory_.allocatedBytes(views.size());
         view.residentBytes = memory_.residentBytes(views.size());
+        view.violation = process->violation();
         views.push_back(std::move(view));
     }
     for (std::size_t core = 0; core < cores_.size(); ++core)
@@ -350,10 +351,23 @@ std::optional<ProcessView> Scheduler::findActiveProcessByName(const std::string 
     {
         for (const ProcessView &process : processes)
         {
-            if (process.name == name && process.state != ProcessState::FINISHED)
+            if (process.name == name && process.state != ProcessState::FINISHED &&
+                process.state != ProcessState::TERMINATED)
             {
                 return process;
             }
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<ProcessView> Scheduler::findTerminatedProcessByName(const std::string &name) const
+{
+    for (ProcessView &process : snapshot())
+    {
+        if (process.name == name && process.state == ProcessState::TERMINATED)
+        {
+            return std::move(process);
         }
     }
     return std::nullopt;
@@ -485,7 +499,8 @@ void Scheduler::workerLoop(std::size_t core)
                                    process->sleepTicksRemaining()});
             }
             releaseIfFinishedLocked(index);
-            if (outcome == StepOutcome::SLEEPING || outcome == StepOutcome::FINISHED)
+            if (outcome == StepOutcome::SLEEPING || outcome == StepOutcome::FINISHED ||
+                outcome == StepOutcome::TERMINATED)
             {
                 cores_[core] = CoreState{};
                 // Fill released cores before reports can observe the updated state.
@@ -625,7 +640,7 @@ void Scheduler::touchNextPageLocked(std::size_t index)
 
 void Scheduler::releaseIfFinishedLocked(std::size_t index)
 {
-    if (processes_[index]->isFinished())
+    if (processes_[index]->isFinished() || processes_[index]->isTerminated())
     {
         memory_.release(index);
     }

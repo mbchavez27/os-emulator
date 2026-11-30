@@ -24,15 +24,24 @@ enum class ProcessState
     READY,    /**< Waiting in the ready queue for a core. */
     RUNNING,  /**< Assigned to a core. */
     WAITING,  /**< Sleeping after a SLEEP; holds no core. */
-    FINISHED  /**< Ran its last instruction; never changes again. */
+    FINISHED, /**< Ran its last instruction; never changes again. */
+    TERMINATED /**< Shut down by a memory access violation; never changes again. */
 };
 
 /** @brief What a single Process::step() did. */
 enum class StepOutcome
 {
-    EXECUTED, /**< Ran one instruction; more remain. */
-    SLEEPING, /**< Started or is in a SLEEP and gave up its core. */
-    FINISHED  /**< Has no instructions left. */
+    EXECUTED,  /**< Ran one instruction; more remain. */
+    SLEEPING,  /**< Started or is in a SLEEP and gave up its core. */
+    FINISHED,  /**< Has no instructions left. */
+    TERMINATED /**< Touched memory outside its address space and was shut down. */
+};
+
+/** @brief The memory access that shut a process down. */
+struct MemoryViolation
+{
+    std::chrono::system_clock::time_point at; /**< Wall-clock time of the access. */
+    std::uint64_t address = 0;                /**< The byte address that was out of range. */
 };
 
 /**
@@ -81,8 +90,13 @@ public:
     ProcessState state() const noexcept;
     /** @return true once the last instruction has run */
     bool isFinished() const noexcept;
+    /** @return true once a memory access violation has shut the process down */
+    bool isTerminated() const noexcept;
     /** @return true while a SLEEP is counting down */
     bool isSleeping() const noexcept;
+
+    /** @return the violation that terminated the process, or std::nullopt if it has not faulted */
+    const std::optional<MemoryViolation> &violation() const noexcept;
 
     /** @return every PRINT message so far, oldest first */
     const std::vector<std::string> &logs() const noexcept;
@@ -136,6 +150,10 @@ public:
      * SLEEP executes, advances the program counter, and returns SLEEPING with
      * the loop frame stack intact. A finished process never mutates again.
      *
+     * A READ or WRITE outside the process's memory terminates it: the violation
+     * is recorded, no further instruction runs, and every later step() returns
+     * TERMINATED.
+     *
      * @param memory the process's memory; holds the symbol table
      * @param core the core executing the step; recorded on any log line it emits
      * @return what the step did
@@ -166,6 +184,7 @@ private:
     std::size_t pc_ = 0;                   /**< Index of the next instruction in code_. */
     std::size_t currentLine_ = 0;          /**< 1-based line most recently executed. */
     std::uint8_t sleepTicksRemaining_ = 0; /**< Ticks left in the current SLEEP. */
+    std::optional<MemoryViolation> violation_; /**< Set when the process is TERMINATED. */
 
     std::map<std::string, std::uint64_t> symbols_;   /**< Variable name -> symbol-table byte offset. */
     std::map<std::string, std::uint16_t> variables_; /**< Display copy of the values; see variables(). */
@@ -238,4 +257,13 @@ private:
 
     /** @brief Marks the process finished and forgets its symbol table; the scheduler frees the memory. */
     void finish();
+
+    /**
+     * @brief Shuts the process down for touching memory it does not own.
+     *
+     * Forgets the symbol table like finish(); the scheduler frees the memory.
+     *
+     * @param address the out-of-range byte address
+     */
+    void terminate(std::uint64_t address);
 };
