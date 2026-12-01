@@ -5,6 +5,7 @@
 #include "shell/MemoryReport.h"
 #include "shell/ProcessReport.h"
 #include "shell/ProcessSmi.h"
+#include "kernel/InstructionParser.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -16,6 +17,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
+#include <utility>
 
 namespace
 {
@@ -48,6 +50,66 @@ std::optional<std::uint64_t> parseMemorySize(const std::string &word)
     }
     // Anything past 6 digits is above 2^16, so skip parsing it and overflowing.
     return word.size() > 6 ? kMaxMemorySize + 1 : std::stoull(word);
+}
+
+std::optional<std::string> parseQuotedProgram(
+    std::string text)
+{
+    const std::size_t first =
+        text.find_first_not_of(" \t\r\n");
+
+    if (first == std::string::npos)
+    {
+        return std::nullopt;
+    }
+
+    const std::size_t last =
+        text.find_last_not_of(" \t\r\n");
+
+    text = text.substr(first, last - first + 1);
+
+    if (text.size() < 2 ||
+        text.front() != '"' ||
+        text.back() != '"')
+    {
+        return std::nullopt;
+    }
+
+    const std::string contents =
+        text.substr(1, text.size() - 2);
+
+    std::string decoded;
+
+    for (std::size_t index = 0;
+         index < contents.size();
+         ++index)
+    {
+        const char current = contents[index];
+
+        if (current != '\\')
+        {
+            decoded += current;
+            continue;
+        }
+
+        if (index + 1 >= contents.size())
+        {
+            return std::nullopt;
+        }
+
+        const char escaped = contents[++index];
+
+        if (escaped == '"' || escaped == '\\')
+        {
+            decoded += escaped;
+        }
+        else
+        {
+            return std::nullopt;
+        }
+    }
+
+    return decoded;
 }
 
 /** @brief Prints the root:\> prompt in the prompt color. */
@@ -286,6 +348,10 @@ void CommandHandler::handleScreen(std::istringstream &arguments)
     {
         createAndAttach(arguments);
     }
+    else if (subcommand == "-c")
+    {
+        createCustomAndAttach(arguments);
+    }
     else if (subcommand == "-r")
     {
         reattach(arguments);
@@ -295,6 +361,7 @@ void CommandHandler::handleScreen(std::istringstream &arguments)
         // Bare `screen`, unknown flags, and `screen -ls` with extra arguments.
         respond(console_colors::FAILURE, "Usage:\n"
                                          "  screen -s <process name> <memory size>   Create a process and attach to it\n"
+                                         "  screen -c <process name> <memory size> \"<instructions>\"   Create a process with custom instructions\n"
                                          "  screen -r <process name>                 Reattach to a running process\n"
                                          "  screen -ls                               List running and finished processes");
     }
@@ -332,6 +399,87 @@ void CommandHandler::createAndAttach(std::istringstream &arguments)
         respond(console_colors::FAILURE, "Failed to create process " + processName + ": " + error.what());
         return;
     }
+    runProcessScreen(processName);
+}
+
+void CommandHandler::createCustomAndAttach(
+    std::istringstream &arguments)
+{
+    std::string processName;
+    std::string sizeWord;
+
+    if (!(arguments >> processName) ||
+        !(arguments >> sizeWord))
+    {
+        respond(console_colors::FAILURE,
+                "invalid command");
+        return;
+    }
+
+    const std::optional<std::uint64_t> memoryBytes =
+        parseMemorySize(sizeWord);
+
+    if (!memoryBytes ||
+        !isValidMemorySize(*memoryBytes))
+    {
+        respond(console_colors::FAILURE,
+                "invalid memory allocation");
+        return;
+    }
+
+    std::string remaining;
+    std::getline(arguments, remaining);
+
+    const std::optional<std::string> instructionText =
+        parseQuotedProgram(remaining);
+
+    if (!instructionText)
+    {
+        respond(console_colors::FAILURE,
+                "invalid command");
+        return;
+    }
+
+    Program program;
+
+    try
+    {
+        program = parseProgram(*instructionText);
+    }
+    catch (const std::invalid_argument &)
+    {
+        respond(console_colors::FAILURE,
+                "invalid command");
+        return;
+    }
+
+    emulator.scheduler().start(emulator.config());
+
+    try
+    {
+        const auto id =
+            emulator.scheduler().createProcess(
+                processName,
+                *memoryBytes,
+                std::move(program));
+
+        if (!id)
+        {
+            respond(console_colors::FAILURE,
+                    "Process " + processName +
+                        " already exists.");
+            return;
+        }
+    }
+    catch (const std::exception &error)
+    {
+        respond(console_colors::FAILURE,
+                "Failed to create process " +
+                    processName + ": " +
+                    error.what());
+        return;
+    }
+
     runProcessScreen(processName);
 }
 

@@ -62,7 +62,7 @@ private:
     void initializeSystem();
 
     /**
-     * @brief `screen`: routes -ls, -s, and -r, or prints usage.
+     * @brief `screen`: routes -ls, -s, -c, and -r, or prints usage.
      *
      * @param arguments the words after `screen`
      */
@@ -77,6 +77,16 @@ private:
      * @param arguments the words after `-s`; a name and a memory size in bytes
      */
     void createAndAttach(std::istringstream &arguments);
+
+    /**
+     * @brief Creates a process from user-provided instructions and attaches to it.
+     *
+     * Expected format:
+     * screen -c <name> <size> "<instructions>"
+     *
+     * @param arguments everything after the -c subcommand
+     */
+    void createCustomAndAttach(std::istringstream &arguments);
 
     /**
      * @brief `screen -r <name>`: attaches to an existing unfinished process.

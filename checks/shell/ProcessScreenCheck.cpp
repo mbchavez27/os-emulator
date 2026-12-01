@@ -164,7 +164,7 @@ int main()
         check(emulator.isAlive(), "EOF inside the process screen terminated the emulator");
         check(named(emulator, "eofproc").size() == 1, "The process was lost on EOF detach");
 
-        // Anything that is not -s, -r, or a bare -ls prints the full usage.
+        // Anything that is not -s, -c, -r, or a bare -ls prints the full usage
         const std::string usageOutput = drive(emulator, "screen\nscreen -x\nscreen -ls extra\n");
         check(count(usageOutput, "Usage:\n  screen -s <process name> <memory size>") == 3,
               "Bare or malformed screen did not print the usage");
@@ -212,6 +212,106 @@ int main()
         }
         check(rejected, "createProcess accepted a non-power-of-2 memory size");
         check(named(emulator, "bad-size").empty(), "A rejected memory size still created the process");
+
+        // screen -c creates and executes a user-provided program
+        Emulator customEmulator;
+
+        const std::string customOutput = drive(
+            customEmulator,
+            "initialize\n"
+            "screen -c custom 256 \"DECLARE(x, 10); "
+            "ADD(result, x, 5); "
+            "PRINT(\\\"Result: \\\" + result)\"\n"
+            "exit\n");
+
+        check(customOutput.find("Process screen: custom") !=
+                  std::string::npos,
+              "screen -c did not enter the process screen");
+
+        // Wait for the short custom program to finish
+        const auto customDeadline =
+            std::chrono::steady_clock::now() +
+            std::chrono::seconds(5);
+
+        std::vector<ProcessView> customProcesses;
+
+        while (std::chrono::steady_clock::now() <
+               customDeadline)
+        {
+            customProcesses =
+                named(customEmulator, "custom");
+
+            if (!customProcesses.empty() &&
+                customProcesses.front().state ==
+                    ProcessState::FINISHED)
+            {
+                break;
+            }
+
+            std::this_thread::sleep_for(
+                std::chrono::milliseconds(5));
+        }
+
+        check(customProcesses.size() == 1,
+              "screen -c did not create exactly one process");
+
+        check(customProcesses.front().state ==
+                  ProcessState::FINISHED,
+              "The custom process did not finish");
+
+        const auto &customLogs =
+            customProcesses.front().logs;
+
+        check(std::find(
+                  customLogs.begin(),
+                  customLogs.end(),
+                  "Result: 15") != customLogs.end(),
+              "The spec sample did not produce Result: 15");
+
+        std::string tooManyInstructions;
+
+        for (int index = 0; index < 51; ++index)
+        {
+            if (!tooManyInstructions.empty())
+            {
+                tooManyInstructions += ";";
+            }
+
+            tooManyInstructions +=
+                "PRINT(\\\"test\\\")";
+        }
+
+        const std::string invalidOutput = drive(
+            customEmulator,
+            "screen -c empty 256 \"\"\n"
+            "screen -c bad-memory 100 "
+            "\"PRINT(\\\"hello\\\")\"\n"
+            "screen -c bad-syntax 256 "
+            "\"ADD(x, 1)\"\n"
+            "screen -c too-many 256 \"" +
+                tooManyInstructions + "\"\n");
+
+        check(count(invalidOutput, "invalid command") == 3,
+              "Invalid custom programs were not rejected");
+
+        check(count(
+                  invalidOutput,
+                  "invalid memory allocation") == 1,
+              "Invalid screen -c memory was not rejected");
+
+        check(named(customEmulator, "empty").empty(),
+              "An empty custom program created a process");
+
+        check(named(customEmulator, "bad-memory").empty(),
+              "Invalid memory created a custom process");
+
+        check(named(customEmulator, "bad-syntax").empty(),
+              "Bad syntax created a custom process");
+
+        check(named(customEmulator, "too-many").empty(),
+              "More than 50 instructions created a process");
+
+        customEmulator.exitApp();
 
         // A memory access violation shuts a process down; screen -r reports why. Other
         // processes keep running, and missing or finished ones still print "not found".
