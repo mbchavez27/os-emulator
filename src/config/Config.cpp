@@ -130,7 +130,7 @@ bool readDelayPerExec(const std::map<std::string, std::string> &values,
     return false;
 }
 
-/** @brief Memory keys must be powers of 2 in [2^6, 2^16]. */
+/** @brief Memory keys must be powers of 2 in [2^3, 2^16]. */
 bool readMemorySize(const std::map<std::string, std::string> &values,
                     const std::string &key,
                     uint64_t &result,

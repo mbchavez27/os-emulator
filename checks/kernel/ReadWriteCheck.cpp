@@ -149,8 +149,10 @@ void checkGeneratedAddresses()
 }
 
 /**
- * One 64-byte frame shared by two processes: a written page is evicted to the
- * backing store before it is read back, and the value must survive.
+ * Two 256-byte processes share 256 bytes of memory, one frame short of what
+ * four-frame processes need together: a written page is evicted to the backing
+ * store before it is read back, and the value must survive. Each process fits
+ * in memory, so the scheduler is willing to run it.
  */
 void checkSurvivesEviction()
 {
@@ -158,7 +160,7 @@ void checkSurvivesEviction()
     config.numCpu = 1;
     config.scheduler = SchedulerType::RR;
     config.quantumCycles = 1;
-    config.maxOverallMem = 64;
+    config.maxOverallMem = 256;
     config.memPerFrame = 64;
     config.minMemPerProc = 256;
     config.maxMemPerProc = 256;
@@ -209,7 +211,7 @@ void checkGeneratedRun()
     config.quantumCycles = 4;
     config.minIns = 60;
     config.maxIns = 60;
-    config.maxOverallMem = 256;
+    config.maxOverallMem = 1024;
     config.memPerFrame = 64;
 
     Scheduler scheduler;

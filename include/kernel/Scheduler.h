@@ -144,7 +144,7 @@ public:
      * Used by `screen -s`, so the memory size is given rather than rolled.
      *
      * @param name the process name
-     * @param memoryBytes the process's memory; a power of 2 in [64, 65536]
+     * @param memoryBytes the process's memory; a power of 2 in [8, 65536]
      * @param config supplies the instruction bounds
      * @return the new process ID, or std::nullopt if the name is taken
      * @throws std::invalid_argument if memoryBytes is not a valid memory size
@@ -243,6 +243,8 @@ private:
     bool hasProcessNamedLocked(const std::string &name) const;
     void assignReadyLocked();
     bool canDispatchLocked() const;
+    /** @return false if the process is larger than all physical memory and so can never run */
+    bool fitsInMemoryLocked(std::size_t index) const;
     std::vector<ProcessView> snapshotLocked() const;
     void configureMemoryLocked(const Config &config);
     /** @brief Configures memory with the keys in force if nothing has yet. */

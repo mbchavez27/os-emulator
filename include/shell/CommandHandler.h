@@ -72,7 +72,7 @@ private:
      * @brief `screen -s <name> <size>`: creates the process and attaches to it.
      *
      * A missing or non-numeric size prints usage; a size that is not a power
-     * of 2 in [64, 65536] prints `invalid memory allocation`.
+     * of 2 in [8, 65536] prints `invalid memory allocation`.
      *
      * @param arguments the words after `-s`; a name and a memory size in bytes
      */
