@@ -46,7 +46,10 @@ Commands inside a process screen:
 frame and the page size, and cannot exceed `max-overall-mem`. Every process gets a
 power-of-2 memory size: `screen -s` processes get the size typed on the command line,
 and generated processes roll one between the min and max (seeded by its ID). It needs
-size / `mem-per-frame` pages, and can be larger than physical memory.
+size / `mem-per-frame` pages. Processes together can use more memory than exists, and
+their pages are swapped. A process larger than all of physical memory can never have its
+pages resident, so it stays in the ready queue and never gets a core. If every process is
+that large, nothing runs and CPU utilization stays at 0%.
 
 Allocation is demand paging. A new process has no resident pages. Before each
 instruction it touches the page holding that instruction, with the program spread

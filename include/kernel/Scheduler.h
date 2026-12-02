@@ -231,6 +231,8 @@ private:
     bool hasProcessNamedLocked(const std::string &name) const;
     void assignReadyLocked();
     bool canDispatchLocked() const;
+    /** @return false if the process is larger than all physical memory and so can never run */
+    bool fitsInMemoryLocked(std::size_t index) const;
     std::vector<ProcessView> snapshotLocked() const;
     void configureMemoryLocked(const Config &config);
     /** @brief Configures memory with the keys in force if nothing has yet. */

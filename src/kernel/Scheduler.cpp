@@ -594,18 +594,33 @@ void Scheduler::assignReadyLocked()
             continue;
         }
 
-        const std::size_t index = ready_.front();
-        ready_.pop_front();
+        // A process bigger than all of physical memory can never have its pages
+        // resident together, so it stays queued and never gets a core.
+        const auto next = std::find_if(ready_.begin(), ready_.end(), [this](std::size_t index) {
+            return fitsInMemoryLocked(index);
+        });
+        if (next == ready_.end())
+        {
+            return;
+        }
+        const std::size_t index = *next;
+        ready_.erase(next);
         processes_[index]->markRunning();
         cores_[core] = CoreState{true, index};
     }
 }
 
+bool Scheduler::fitsInMemoryLocked(std::size_t index) const
+{
+    const std::uint64_t total = memory_.stats().totalBytes;
+    return total == 0 || memory_.allocatedBytes(index) <= total;
+}
+
 bool Scheduler::canDispatchLocked() const
 {
-    return !ready_.empty() &&
-           std::any_of(cores_.begin(), cores_.end(),
-                       [](const CoreState &core) { return !core.busy; });
+    return std::any_of(cores_.begin(), cores_.end(), [](const CoreState &core) { return !core.busy; }) &&
+           std::any_of(ready_.begin(), ready_.end(),
+                       [this](std::size_t index) { return fitsInMemoryLocked(index); });
 }
 
 void Scheduler::configureMemoryLocked(const Config &config)

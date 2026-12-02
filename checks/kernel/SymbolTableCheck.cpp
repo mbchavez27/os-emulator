@@ -116,9 +116,10 @@ void checkClamping()
 }
 
 /**
- * One 64-byte frame shared by two processes: every instruction-page touch
- * evicts the other page, so the symbol table round-trips through the backing
- * store and must come back intact.
+ * Two 256-byte processes share 256 bytes of memory: their pages compete for
+ * frames and evict each other, so the symbol table round-trips through the
+ * backing store and must come back intact. Each process fits in memory, so the
+ * scheduler is willing to run it.
  */
 void checkSurvivesEviction()
 {
@@ -126,7 +127,7 @@ void checkSurvivesEviction()
     config.numCpu = 1;
     config.scheduler = SchedulerType::RR;
     config.quantumCycles = 1;
-    config.maxOverallMem = 64;
+    config.maxOverallMem = 256;
     config.memPerFrame = 64;
     config.minMemPerProc = 256;
     config.maxMemPerProc = 256;
