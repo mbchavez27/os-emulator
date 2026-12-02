@@ -17,7 +17,7 @@ succeeds, every command except `initialize` and `exit` is rejected.
 | `scheduler-start` / `scheduler-test` | Starts dummy process generation (one process per `batch-process-freq` CPU ticks). |
 | `scheduler-stop` | Stops generation synchronously; queued and running processes continue to completion. |
 | `screen -ls` / `screen-ls` | Prints CPU utilization, core counts, and running/finished process rows. |
-| `screen -s <name> <size>` | Creates process `<name>` with `<size>` bytes of memory and attaches the console to its process screen. The size must be a power of 2 in [64, 65536], or it prints `invalid memory allocation`; a missing or non-numeric size prints usage. |
+| `screen -s <name> <size>` | Creates process `<name>` with `<size>` bytes of memory and attaches the console to its process screen. The size must be a power of 2 in [8, 65536], or it prints `invalid memory allocation`; a missing or non-numeric size prints usage. |
 | `screen -r <name>` | Reattaches to an existing unfinished process; `Process <name> not found.` for missing or finished names. A process shut down by a memory access violation prints `Process <name> shut down due to memory access violation error that occurred at <HH:MM:SS>. <hex address> invalid.` instead. |
 | `screen` (bare or unknown flag) | Prints usage for `screen -s`, `screen -r`, and `screen -ls`. |
 | `report-util` | Writes the same report as `screen -ls` to `csopesy-log.txt`, replacing the previous report. |
@@ -42,7 +42,7 @@ Commands inside a process screen:
 ## Memory manager
 
 `config.txt` also needs `max-overall-mem`, `mem-per-frame`, `min-mem-per-proc`, and
-`max-mem-per-proc`, each a power of 2 in [64, 65536] bytes. `mem-per-frame` is both the
+`max-mem-per-proc`, each a power of 2 in [8, 65536] bytes. `mem-per-frame` is both the
 frame and the page size, and cannot exceed `max-overall-mem`. Every process gets a
 power-of-2 memory size: `screen -s` processes get the size typed on the command line,
 and generated processes roll one between the min and max (seeded by its ID). It needs
@@ -176,10 +176,10 @@ Every field below maps 1:1 to `include/config/Config.h`.
 | `min-ins` | `minIns` | `uint64_t` | `[1, 4294967296]` (2^32) |
 | `max-ins` | `maxIns` | `uint64_t` | `[1, 4294967296]` (2^32) |
 | `delay-per-exec` | `delayPerExec` | `uint64_t` | `[0, 4294967296]` (2^32) |
-| `max-overall-mem` | `maxOverallMem` | `uint64_t` | power of 2 in `[64, 65536]` bytes |
-| `mem-per-frame` | `memPerFrame` | `uint64_t` | power of 2 in `[64, 65536]` bytes; at most `max-overall-mem` |
-| `min-mem-per-proc` | `minMemPerProc` | `uint64_t` | power of 2 in `[64, 65536]` bytes |
-| `max-mem-per-proc` | `maxMemPerProc` | `uint64_t` | power of 2 in `[64, 65536]` bytes; at least `min-mem-per-proc` |
+| `max-overall-mem` | `maxOverallMem` | `uint64_t` | power of 2 in `[8, 65536]` bytes |
+| `mem-per-frame` | `memPerFrame` | `uint64_t` | power of 2 in `[8, 65536]` bytes; at most `max-overall-mem` |
+| `min-mem-per-proc` | `minMemPerProc` | `uint64_t` | power of 2 in `[8, 65536]` bytes |
+| `max-mem-per-proc` | `maxMemPerProc` | `uint64_t` | power of 2 in `[8, 65536]` bytes; at least `min-mem-per-proc` |
 
 - `min-ins` must not exceed `max-ins`.
 - `delay-per-exec 0` executes without waiting between instructions. Positive
@@ -593,7 +593,7 @@ root:\> screen -s demo2 abc
 Usage: screen -s <process name> <memory size>
 ```
 
-A size that is not a power of 2 in [64, 65536] is refused:
+A size that is not a power of 2 in [8, 65536] is refused:
 
 ```text
 root:\> screen -s demo2 100

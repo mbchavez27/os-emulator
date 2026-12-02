@@ -103,7 +103,7 @@ int main()
             "screen -s a 256 extra\n"
             "screen -s a -256\n"
             "screen -s a 100\n"
-            "screen -s a 32\n"
+            "screen -s a 4\n"
             "screen -s a 131072\n"
             "screen -s a 99999999999999999999999\n"
             "screen -s myproc 256\n"
@@ -117,7 +117,7 @@ int main()
         // A missing, non-numeric, or trailing argument prints usage.
         check(count(output, "Usage: screen -s <process name> <memory size>") == 5,
               "Malformed screen -s calls should each print usage");
-        // A number that is not a power of 2 in [64, 65536] is refused.
+        // A number that is not a power of 2 in [8, 65536] is refused.
         check(count(output, "invalid memory allocation") == 4,
               "Out-of-range or non-power-of-2 sizes should print invalid memory allocation");
         check(named(emulator, "a").empty(), "A rejected screen -s still created the process");

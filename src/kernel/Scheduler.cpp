@@ -233,7 +233,7 @@ std::optional<std::uint32_t> Scheduler::createProcess(const std::string &name,
 {
     if (!isValidMemorySize(memoryBytes))
     {
-        throw std::invalid_argument("Process memory must be a power of 2 in [64, 65536] bytes");
+        throw std::invalid_argument("Process memory must be a power of 2 in [8, 65536] bytes");
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
@@ -484,12 +484,12 @@ void Scheduler::workerLoop(std::size_t core)
             ManagedMemory memory(memory_, index);
             outcome = process->step(memory, core);
             const auto executedCycle = cycles_.load(std::memory_order_relaxed);
-            nextCoreExecutionCycles_[core] = executedCycle + (delayPerExec_ == 0 ? 0 : 1);
+            // One instruction per core per tick, and delay-per-exec d spaces a
+            // process's instructions d + 1 ticks apart (so 0 means every tick).
+            nextCoreExecutionCycles_[core] = executedCycle + 1;
             if (outcome == StepOutcome::EXECUTED)
             {
-                // Zero delay runs continuously; positive delays wait whole cycles.
-                nextProcessExecutionCycles_[index] = executedCycle +
-                    (delayPerExec_ == 0 ? 0 : 1 + delayPerExec_);
+                nextProcessExecutionCycles_[index] = executedCycle + 1 + delayPerExec_;
             }
             if (outcome == StepOutcome::SLEEPING)
             {

@@ -165,8 +165,8 @@ void checkZeroDelay(SchedulerType type)
     const auto completed = finish(scheduler);
     check(completed.front().logs == std::vector<std::string>{"x=256"},
           "Zero-delay execution lost instructions");
-    check(scheduler.cycleCount() < 256,
-          "Zero-delay execution still waits one tick per instruction");
+    check(scheduler.cycleCount() >= 256,
+          "Zero-delay execution should run one instruction per tick");
 }
 
 void checkZeroDelayPreemption()
@@ -175,8 +175,8 @@ void checkZeroDelayPreemption()
     config.numCpu = 1;
     config.scheduler = SchedulerType::RR;
     config.quantumCycles = 1;
-    ForInstruction inner{1024, {increments(1).instructions.front()}};
-    ForInstruction outer{1024, {Instruction{inner}}};
+    ForInstruction inner{16, {increments(1).instructions.front()}};
+    ForInstruction outer{16, {Instruction{inner}}};
     Program program{{Instruction{outer},
                      Instruction{PrintInstruction{"x=", std::string{"x"}}}}};
     bool rotated = false;
@@ -186,7 +186,7 @@ void checkZeroDelayPreemption()
     check(rotated, "Zero-delay RR did not preempt the first process");
     for (const auto &view : completed)
     {
-        check(view.logs == std::vector<std::string>{"x=65535"},
+        check(view.logs == std::vector<std::string>{"x=256"},
               "Zero-delay preemption lost loop state or output");
     }
 }

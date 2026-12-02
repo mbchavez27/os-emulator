@@ -144,7 +144,7 @@ public:
      * Used by `screen -s`, so the memory size is given rather than rolled.
      *
      * @param name the process name
-     * @param memoryBytes the process's memory; a power of 2 in [64, 65536]
+     * @param memoryBytes the process's memory; a power of 2 in [8, 65536]
      * @param config supplies the instruction bounds
      * @return the new process ID, or std::nullopt if the name is taken
      * @throws std::invalid_argument if memoryBytes is not a valid memory size
