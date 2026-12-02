@@ -233,7 +233,7 @@ std::optional<std::uint32_t> Scheduler::createProcess(const std::string &name,
 {
     if (!isValidMemorySize(memoryBytes))
     {
-        throw std::invalid_argument("Process memory must be a power of 2 in [64, 65536] bytes");
+        throw std::invalid_argument("Process memory must be a power of 2 in [8, 65536] bytes");
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
@@ -527,12 +527,12 @@ void Scheduler::workerLoop(std::size_t core)
             ManagedMemory memory(memory_, index);
             outcome = process->step(memory, core);
             const auto executedCycle = cycles_.load(std::memory_order_relaxed);
-            nextCoreExecutionCycles_[core] = executedCycle + (delayPerExec_ == 0 ? 0 : 1);
+            // One instruction per core per tick, and delay-per-exec d spaces a
+            // process's instructions d + 1 ticks apart (so 0 means every tick).
+            nextCoreExecutionCycles_[core] = executedCycle + 1;
             if (outcome == StepOutcome::EXECUTED)
             {
-                // Zero delay runs continuously; positive delays wait whole cycles.
-                nextProcessExecutionCycles_[index] = executedCycle +
-                    (delayPerExec_ == 0 ? 0 : 1 + delayPerExec_);
+                nextProcessExecutionCycles_[index] = executedCycle + 1 + delayPerExec_;
             }
             if (outcome == StepOutcome::SLEEPING)
             {
@@ -637,18 +637,33 @@ void Scheduler::assignReadyLocked()
             continue;
         }
 
-        const std::size_t index = ready_.front();
-        ready_.pop_front();
+        // A process bigger than all of physical memory can never have its pages
+        // resident together, so it stays queued and never gets a core.
+        const auto next = std::find_if(ready_.begin(), ready_.end(), [this](std::size_t index) {
+            return fitsInMemoryLocked(index);
+        });
+        if (next == ready_.end())
+        {
+            return;
+        }
+        const std::size_t index = *next;
+        ready_.erase(next);
         processes_[index]->markRunning();
         cores_[core] = CoreState{true, index};
     }
 }
 
+bool Scheduler::fitsInMemoryLocked(std::size_t index) const
+{
+    const std::uint64_t total = memory_.stats().totalBytes;
+    return total == 0 || memory_.allocatedBytes(index) <= total;
+}
+
 bool Scheduler::canDispatchLocked() const
 {
-    return !ready_.empty() &&
-           std::any_of(cores_.begin(), cores_.end(),
-                       [](const CoreState &core) { return !core.busy; });
+    return std::any_of(cores_.begin(), cores_.end(), [](const CoreState &core) { return !core.busy; }) &&
+           std::any_of(ready_.begin(), ready_.end(),
+                       [this](std::size_t index) { return fitsInMemoryLocked(index); });
 }
 
 void Scheduler::configureMemoryLocked(const Config &config)

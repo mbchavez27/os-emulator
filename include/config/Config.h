@@ -31,7 +31,7 @@ struct Config
     uint64_t maxIns = 0;                           /**< `max-ins`, [1, 2^32]; at least minIns. */
     uint64_t delayPerExec = 0;                     /**< `delay-per-exec`, [0, 2^32] ticks. */
 
-    // Memory keys: powers of 2 in [2^6, 2^16] bytes. Defaults are valid so
+    // Memory keys: powers of 2 in [2^3, 2^16] bytes. Defaults are valid so
     // hand-built configs in checks get a working memory manager.
     uint64_t maxOverallMem = 16384; /**< `max-overall-mem`: physical memory in bytes. */
     uint64_t memPerFrame = 64;      /**< `mem-per-frame`: frame size, also the page size. */
@@ -52,8 +52,8 @@ struct Config
     static std::optional<Config> load(const std::string &path, std::string &error);
 };
 
-/** @brief Smallest memory size a key or process may use: 2^6 bytes. */
-constexpr uint64_t kMinMemorySize = 1ULL << 6;
+/** @brief Smallest memory size a key or process may use: 2^3 bytes. */
+constexpr uint64_t kMinMemorySize = 1ULL << 3;
 /** @brief Largest memory size a key or process may use: 2^16 bytes. */
 constexpr uint64_t kMaxMemorySize = 1ULL << 16;
 
@@ -61,7 +61,7 @@ constexpr uint64_t kMaxMemorySize = 1ULL << 16;
  * @brief Checks a memory size against the MO2 rule shared by the config keys and `screen -s`.
  *
  * @param bytes the size to check
- * @return true if bytes is a power of 2 in [2^6, 2^16]
+ * @return true if bytes is a power of 2 in [2^3, 2^16]
  */
 constexpr bool isValidMemorySize(uint64_t bytes) noexcept
 {

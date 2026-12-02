@@ -360,7 +360,15 @@ std::optional<std::uint64_t> Process::declare(ProcessMemory &memory, const std::
         return std::nullopt;
     }
     const std::uint64_t offset = static_cast<std::uint64_t>(symbols_.size()) * 2;
-    memory.write16(offset, 0);
+    try
+    {
+        memory.write16(offset, 0);
+    }
+    catch (const std::out_of_range &)
+    {
+        // The process is smaller than the symbol table, so this variable has no slot.
+        return std::nullopt;
+    }
     symbols_.emplace(name, offset);
     variables_[name] = 0;
     return offset;

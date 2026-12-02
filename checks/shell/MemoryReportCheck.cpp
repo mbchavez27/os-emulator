@@ -109,7 +109,7 @@ int main()
                   empty.find("Memory Usage: 0B / 0B") != std::string::npos,
               "An empty snapshot must print zeros");
 
-        // Live: processes bigger than memory force evictions; memory never overfills.
+        // Live: processes that together exceed memory force evictions; memory never overfills.
         Config config;
         config.numCpu = 2;
         config.scheduler = SchedulerType::RR;
@@ -118,14 +118,14 @@ int main()
         config.minIns = 200;
         config.maxIns = 200;
         config.delayPerExec = 1; // Spread execution over many ticks.
-        config.maxOverallMem = 256;
+        config.maxOverallMem = 512;
         config.memPerFrame = 64;
         config.minMemPerProc = 256;
-        config.maxMemPerProc = 1024;
+        config.maxMemPerProc = 512;
 
         Scheduler scheduler;
         scheduler.start(config);
-        const std::uint64_t sizes[] = {256, 512, 1024, 512};
+        const std::uint64_t sizes[] = {256, 512, 512, 256};
         for (std::uint32_t id = 1; id <= 4; ++id)
         {
             check(scheduler.createProcess("m0" + std::to_string(id), sizes[id - 1], config).has_value(),
@@ -139,7 +139,7 @@ int main()
         {
             live = scheduler.systemSnapshot();
             check(live.memory.usedBytes <= live.memory.totalBytes, "Used memory exceeded total");
-            check(live.memory.totalBytes == 256 && live.memory.totalFrames == 4, "Frame pool is wrong");
+            check(live.memory.totalBytes == 512 && live.memory.totalFrames == 8, "Frame pool is wrong");
             check(live.memory.corruptReads == 0, "A page read back from the backing store did not match");
             const std::uint64_t ticks = live.activeTicks + live.idleTicks;
             check(ticks >= previousTicks, "CPU ticks went backwards");
@@ -167,7 +167,7 @@ int main()
         }
         scheduler.stop();
 
-        check(sawEviction, "Processes larger than memory never caused an eviction");
+        check(sawEviction, "Processes that together exceed memory never caused an eviction");
         check(live.memory.pagedIn >= live.memory.pagedOut, "Every evicted page was paged in first");
         check(live.memory.usedBytes == 0, "Finished processes must release their frames");
         check(live.activeTicks > 0, "No active CPU ticks were counted");

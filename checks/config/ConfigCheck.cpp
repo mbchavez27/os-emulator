@@ -66,7 +66,7 @@ int main()
              {defaults.maxOverallMem, defaults.memPerFrame, defaults.minMemPerProc, defaults.maxMemPerProc})
         {
             check(value >= 64 && value <= 65536 && (value & (value - 1)) == 0,
-                  "Config defaults must be powers of 2 in [64, 65536]");
+                  "Config defaults must be powers of 2 in [8, 65536]");
         }
         check(defaults.memPerFrame <= defaults.maxOverallMem && defaults.minMemPerProc <= defaults.maxMemPerProc,
               "Config defaults must satisfy the memory relations");
@@ -79,11 +79,16 @@ int main()
         check(loadWith(memory("1024", "1024", "256", "256"), error).has_value(),
               "A frame as large as memory and min == max must load: " + error);
 
+        // The new lower bound: 32-byte frames and 8-byte processes are valid.
+        config = loadWith(memory("32768", "32", "8", "8"), error);
+        check(config && config->memPerFrame == 32 && config->minMemPerProc == 8 && config->maxMemPerProc == 8,
+              "32-byte frames and 8-byte processes were rejected: " + error);
+
         // Range and power of 2.
-        expectRejected(memory("16384", "16", "4096", "4096"),
-                       "Config key 'mem-per-frame' must be in [64, 65536], got '16'.");
+        expectRejected(memory("16384", "4", "4096", "4096"),
+                       "Config key 'mem-per-frame' must be in [8, 65536], got '4'.");
         expectRejected(memory("131072", "64", "64", "64"),
-                       "Config key 'max-overall-mem' must be in [64, 65536], got '131072'.");
+                       "Config key 'max-overall-mem' must be in [8, 65536], got '131072'.");
         expectRejected(memory("1024", "64", "96", "128"),
                        "Config key 'min-mem-per-proc' must be a power of 2, got '96'.");
         expectRejected(memory("1024", "64", "64", "x"),

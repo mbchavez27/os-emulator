@@ -165,8 +165,8 @@ void checkZeroDelay(SchedulerType type)
     const auto completed = finish(scheduler);
     check(completed.front().logs == std::vector<std::string>{"x=256"},
           "Zero-delay execution lost instructions");
-    check(scheduler.cycleCount() < 256,
-          "Zero-delay execution still waits one tick per instruction");
+    check(scheduler.cycleCount() >= 256,
+          "Zero-delay execution should run one instruction per tick");
 }
 
 void checkZeroDelayPreemption()
@@ -175,8 +175,8 @@ void checkZeroDelayPreemption()
     config.numCpu = 1;
     config.scheduler = SchedulerType::RR;
     config.quantumCycles = 1;
-    ForInstruction inner{1024, {increments(1).instructions.front()}};
-    ForInstruction outer{1024, {Instruction{inner}}};
+    ForInstruction inner{16, {increments(1).instructions.front()}};
+    ForInstruction outer{16, {Instruction{inner}}};
     Program program{{Instruction{outer},
                      Instruction{PrintInstruction{"x=", std::string{"x"}}}}};
     bool rotated = false;
@@ -186,9 +186,60 @@ void checkZeroDelayPreemption()
     check(rotated, "Zero-delay RR did not preempt the first process");
     for (const auto &view : completed)
     {
-        check(view.logs == std::vector<std::string>{"x=65535"},
+        check(view.logs == std::vector<std::string>{"x=256"},
               "Zero-delay preemption lost loop state or output");
     }
+}
+
+/**
+ * A process larger than all physical memory can never have its pages resident,
+ * so it must stay queued with no core, while one that fits still finishes.
+ */
+void checkOversizedProcessNeverRuns()
+{
+    Config config;
+    config.numCpu = 2;
+    config.scheduler = SchedulerType::RR;
+    config.quantumCycles = 2;
+    config.minIns = 20;
+    config.maxIns = 20;
+    config.maxOverallMem = 256;
+    config.memPerFrame = 64;
+    config.minMemPerProc = 64;
+    config.maxMemPerProc = 1024;
+
+    Scheduler scheduler;
+    scheduler.start(config);
+    check(scheduler.createProcess("fits", 128, config).has_value(), "createProcess failed for the small process");
+    check(scheduler.createProcess("huge", 1024, config).has_value(), "createProcess failed for the oversized process");
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    bool smallFinished = false;
+    while (!smallFinished && std::chrono::steady_clock::now() < deadline)
+    {
+        for (const auto &view : scheduler.snapshot())
+        {
+            check(view.name != "huge" || (!view.core && view.state == ProcessState::READY),
+                  "An oversized process was given a core");
+            smallFinished = smallFinished || (view.name == "fits" && view.state == ProcessState::FINISHED);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    check(smallFinished, "A process that fits in memory did not finish beside an oversized one");
+
+    // Keep watching: with nothing else to run, the oversized process still gets no core.
+    const auto settle = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+    while (std::chrono::steady_clock::now() < settle)
+    {
+        for (const auto &view : scheduler.snapshot())
+        {
+            check(view.name != "huge" || (!view.core && view.state == ProcessState::READY),
+                  "An oversized process started running after the others finished");
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    check(scheduler.systemSnapshot().memory.usedBytes == 0, "An oversized process held frames it never needed");
+    scheduler.stop();
 }
 } // namespace
 
@@ -196,6 +247,7 @@ int main()
 {
     try
     {
+        checkOversizedProcessNeverRuns();
         FlatMemory scratch(Process::kSymbolTableBytes);
         Process cleanup(1, "cleanup", Program{{
             Instruction{DeclareInstruction{"x", 42}}, Instruction{SleepInstruction{2}}}});
